@@ -206,6 +206,14 @@ def fila(_key: str | None = Header(default=None, alias="X-Worker-Key")):
     require_worker_key(_key)
     init_db()
     with get_db() as conn:
+        # Reaproveita pedidos travados em "processando" há mais de 15 min
+      # (ex.: o worker morreu no meio da geração). Sem isso, o pedido
+      # ficaria preso para sempre, pois a fila só devolve "pendente".
+      conn.execute(
+        "UPDATE jobs SET status = 'pendente', updated_at = datetime('now')"
+        " WHERE status = 'processando'"
+        " AND updated_at < datetime('now', '-15 minutes')"
+      )
         rows = conn.execute(
             "SELECT * FROM jobs WHERE status = 'pendente'"
             " ORDER BY created_at ASC LIMIT 10"
